@@ -596,7 +596,7 @@
  * NOT in that map, so they're automatically exempt from ever greying out
  * Accept - this is by design, not a bug.
  * TRUCK IS SPECIAL: it doesn't just skip the mismatch check, it skips the
- * server lookup ENTIRELY (any of the four trucks - see `isTruck()` in
+ * server lookup ENTIRELY (any of the trucks - see `isTruck()` in
  * beginScan) - a deliberate speed optimization since Truck never needs a
  * color check at all. If Truck-related color logic ever looks "missing",
  * this is why.
@@ -862,9 +862,9 @@
   }
 
   // "Packing Day (Yellow Table)" -> "Yellow Table". Display only.
-  // The four trucks. Any truck (and the old single "Packing Day (Truck)") is a
+  // The trucks. Any truck (and the old single "Packing Day (Truck)") is a
   // quick scan with no sheet look-up, in Packing Day Elf and Transportation Elf.
-  const TRUCKS = ['Packing Day (Truck #1)', 'Packing Day (Truck #2)', 'Packing Day (Truck #3)', 'Packing Day (Truck #4)'];
+  const TRUCKS = ['Packing Day (Truck #1)', 'Packing Day (Truck #2)', 'Packing Day (Truck #3)']; // 3 trucks this year (match CONFIG.TRUCK_OPTIONS)
   function isTruck(loc) { return /^Packing Day \(Truck/.test(String(loc || '')); }
 
   // "Truck #2 (Blue table)" - from the Trucks 2026 tab, via the server
@@ -886,7 +886,7 @@
     if (view === 'sitehost') return SERVER_CONFIG.recSiteOptions;
     if (view === 'packing') return SERVER_CONFIG.packingOptions;
     if (view === 'guiding') return [GUIDING_LOCATION];
-    // Transportation Elf: the four trucks first, then every code prefix A-Z (built by the server)
+    // Transportation Elf: the trucks first, then every code prefix A-Z (built by the server)
     if (view === 'transport') return (SERVER_CONFIG.transportOptions && SERVER_CONFIG.transportOptions.length) ? SERVER_CONFIG.transportOptions : TRUCKS.slice();
     return SERVER_CONFIG.recSiteOptions.concat(SERVER_CONFIG.packingOptions);
   }
@@ -2063,7 +2063,7 @@ function hideCompleteError() {
   // Expected count per packing station (null = no target, e.g. Packing).
   // Same rules as Location Details: colored tables from the Packing Table
   // column, Fairy Godmother = Partial gifts, Check-in = all four colors. The
-  // trucks have no single target; together they should reach the four colors.
+  // trucks have no single target; together they should reach all the table colors.
   function expectedPackingCounts(res) {
     const et = res.expectedTables;
     const coloredTotal = et ? et.yellow + et.blue + et.pink + et.purple : null;
