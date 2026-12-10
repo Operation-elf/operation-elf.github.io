@@ -1221,6 +1221,37 @@
         document.getElementById('confirmCode').textContent = code;
         setAcceptEnabled(true);
       });
+    } else if (currentView === 'sitehost') {
+      // Site Host: look the gift up first, and warn (Accept still works) if it
+      // belongs to a different Rec Site than the one picked above.
+      const site = document.getElementById('locationSelect').value;
+      setColoredBox('confirmCode', FALLBACK_COLOR);
+      document.getElementById('confirmCode').textContent = code + ' (checking...)';
+      document.getElementById('confirmBlock').style.display = 'block';
+      setAcceptEnabled(false);
+      sitehostLookup = null;
+      callApi('lookup', { barcode: code, view: 'sitehost' }).then(res => {
+        if (pendingBarcode !== code) return;            // a newer scan took over
+        if (!res.success || !res.found) {
+          setColoredBox('confirmCode', NOT_FOUND_COLOR);
+          document.getElementById('confirmCode').textContent = 'NOT FOUND: ' + code;
+          addNotFoundItem(code);
+          return;
+        }
+        sitehostLookup = { code: code, data: res.data };
+        document.getElementById('confirmCode').textContent = code;
+        const rec = String(res.data['Rec Site'] || '').trim();
+        if (rec && site && rec.toLowerCase() !== String(site).trim().toLowerCase()) {
+          const warn = document.getElementById('confirmWarn');
+          warn.textContent = '⚠️ This gift is assigned to ' + rec + ', not ' + site + '. Accept only if you\'re sure.';
+          warn.style.display = 'block';
+        }
+        setAcceptEnabled(true);
+      }).catch(() => {
+        if (pendingBarcode !== code) return;
+        document.getElementById('confirmCode').textContent = code;
+        setAcceptEnabled(true);                          // couldn't check; the form look-up will try again
+      });
     } else {
       setColoredBox('confirmCode', FALLBACK_COLOR);
       document.getElementById('confirmCode').textContent = code;
@@ -1275,9 +1306,13 @@
 
   // ---------- Site Host Elf ----------
   let sitehostState = { status: 'Empty', complete: 'Empty' };
+  let sitehostLookup = null; // the look-up done at the confirm step, reused for the form
 
   function acceptForSiteHost(code) {
-    callApi('lookup', { barcode: code, view: 'sitehost' }).then(res => {
+    const cached = (sitehostLookup && sitehostLookup.code === code)
+      ? Promise.resolve({ success: true, found: true, data: sitehostLookup.data }) : null;
+    sitehostLookup = null;
+    (cached || callApi('lookup', { barcode: code, view: 'sitehost' })).then(res => {
       hideProcessing();
       if (!res.success || !res.found) {
         showNotFound(code);
