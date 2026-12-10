@@ -295,6 +295,10 @@
   .block.folded .block-body { display: none; }
   .block.folded .block-header { border-bottom: 3px solid var(--elf-blue); border-radius: 10px; }
   .ov-pct-del { color: #15803d; }
+  .pg-arrived { background: #f97316; }
+  .ov-pct-arr { color: #c2410c; }
+  .ov-lbl-2 { font-size: 11px; line-height: 1.1; }
+  body.bigscreen .ov-lbl-2 { font-size: 17px; }
   .pg-delivered { background: #22c55e; }
   .pg-ontruck { background: #f59e0b; }
   .tr-sub { font-size: 12px; font-weight: 800; color: var(--elf-dkpurple); margin: 10px 0 2px; }
@@ -695,6 +699,24 @@
   function isRealAdmin() { return !!(SERVER_CONFIG && SERVER_CONFIG.admin); }
   function isPreviewingNonAdmin() { try { return localStorage.getItem('op_elf_view_as_nonadmin') === '1'; } catch (e) { return false; } }
   function isAdminUser() { return isRealAdmin() && !isPreviewingNonAdmin(); }
+
+  // Santa's Workshop shows a section only to people ticked for that view on the
+  // Team tab (Site Host -> By Site Host, Packing Day Elf -> Packing Day Tables,
+  // Transportation Elf -> Transportation). Admins see every section, unless
+  // they're using "View as non-admin", which then follows their own ticks.
+  const SECTION_VIEWS = { bySiteBlock: 'sitehost', packingTablesBlock: 'packing', transportBlock: 'transport' };
+  function canSeeSection(blockId) {
+    if (isAdminUser()) return true;
+    const views = (SERVER_CONFIG && SERVER_CONFIG.views) || [];
+    return views.indexOf(SECTION_VIEWS[blockId]) !== -1;
+  }
+  function applySectionAccess() {
+    Object.keys(SECTION_VIEWS).forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = canSeeSection(id) ? '' : 'none';
+    });
+    if (!canSeeSection('bySiteBlock')) document.getElementById('bySiteMore').style.display = 'none';
+  }
   function toggleNonAdminPreview(on) {
     try { localStorage.setItem('op_elf_view_as_nonadmin', on ? '1' : '0'); } catch (e) {}
     updateAdminPreviewUI();
@@ -1551,6 +1573,7 @@ function hideCompleteError() {
     renderBySite();
     renderPackingTables(res);
     renderTransport(res);
+    applySectionAccess();
     applyFolds(res.mode);
     arrangeWorkshop(res);
     setModeClass(res.mode);
@@ -1711,7 +1734,8 @@ function hideCompleteError() {
       more.style.display = 'none';
       const si = ids.indexOf('bySiteBlock');
       let tail = 0;
-      for (let s = units.length - 1; s >= 2; s--) {          // keep at least 2 sites in the first box
+      const minFirst = Math.max(2, Math.ceil(units.length / 3)); // first box keeps at least a third of the sites
+      for (let s = units.length - 1; s >= minFirst; s--) {
         tail += uh[s];
         const h2 = heights.slice(0, si + 1).concat([moreBase + tail]).concat(heights.slice(si + 1));
         h2[si] = heights[si] - tail;
@@ -1846,11 +1870,21 @@ function hideCompleteError() {
       + '<span class="ov-pct">' + pct(p.complete, total) + '%</span></div>';
     // Delivered = Transportation Elf scanned it at an agency code (the Truck doesn't count)
     const deliveredN = (lastSummary && lastSummary.transport) ? lastSummary.transport.delivered : 0;
-    html += '<div class="ov-line" title="' + deliveredN + ' of ' + total + ' delivered to their agency"><span class="ov-lbl">Delivered</span>'
+    // Arrived at Packing Day = scanned at any Packing Day spot (Check-in, Fairy Godmother,
+    // Packing, a table or a truck - packingCounts) or already delivered from there
+    const pc = (lastSummary && lastSummary.packingCounts) || {};
+    const arrivedN = Object.keys(pc).reduce((t, k) => t + pc[k], 0) + deliveredN;
+    html += '<div class="ov-line" title="' + arrivedN + ' of ' + total + ' scanned at Packing Day (or delivered)"><span class="ov-lbl ov-lbl-2">Arrived at<br>Packing Day</span>'
+      + '<div class="pg-bar ov-bar"><div class="pg-arrived" style="width:' + w(arrivedN) + '"></div></div>'
+      + '<span class="ov-pct ov-pct-arr">' + pct(arrivedN, total) + '%</span></div>';
+    // The Delivered bar only for people with Transportation access (admins always)
+    const showDelivered = canSeeSection('transportBlock');
+    if (showDelivered) html += '<div class="ov-line" title="' + deliveredN + ' of ' + total + ' delivered to their agency"><span class="ov-lbl">Delivered</span>'
       + '<div class="pg-bar ov-bar"><div class="pg-delivered" style="width:' + w(deliveredN) + '"></div></div>'
       + '<span class="ov-pct ov-pct-del">' + pct(deliveredN, total) + '%</span></div>';
     html += '<div class="pg-legend"><span><i class="pg-received"></i>Received</span><span><i class="pg-complete"></i>Complete</span>'
-      + '<span><i class="pg-partial"></i>Partial</span><span><i class="pg-delivered"></i>Delivered</span><span><i class="pg-notyet"></i>Not yet</span></div>';
+      + '<span><i class="pg-partial"></i>Partial</span><span><i class="pg-arrived"></i>Arrived</span>'
+      + (showDelivered ? '<span><i class="pg-delivered"></i>Delivered</span>' : '') + '<span><i class="pg-notyet"></i>Not yet</span></div>';
     document.getElementById('overallBody').innerHTML = html;
   }
 
