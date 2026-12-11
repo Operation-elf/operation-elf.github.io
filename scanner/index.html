@@ -508,6 +508,11 @@
             <div class="block-header foldable" onclick="toggleFold('transport')">🚚 Transportation</div>
             <div class="block-body" id="transportBody">Loading...</div>
           </div>
+
+          <div class="block" id="agencyBlock" data-fold="agencies">
+            <div class="block-header foldable" onclick="toggleFold('agencies')">🏷️ By Agency · Arrived at Packing Day</div>
+            <div class="block-body" id="agencyBody">Loading...</div>
+          </div>
         </div>
 
         <div id="wsRightCol">
@@ -704,7 +709,7 @@
   // Team tab (Site Host -> By Site Host, Packing Day Elf -> Packing Day Tables,
   // Transportation Elf -> Transportation). Admins see every section, unless
   // they're using "View as non-admin", which then follows their own ticks.
-  const SECTION_VIEWS = { bySiteBlock: 'sitehost', packingTablesBlock: 'packing', transportBlock: 'transport' };
+  const SECTION_VIEWS = { bySiteBlock: 'sitehost', packingTablesBlock: 'packing', agencyBlock: 'packing', transportBlock: 'transport' };
   function canSeeSection(blockId) {
     if (isAdminUser()) return true;
     const views = (SERVER_CONFIG && SERVER_CONFIG.views) || [];
@@ -1608,6 +1613,7 @@ function hideCompleteError() {
     renderBySite();
     renderPackingTables(res);
     renderTransport(res);
+    renderAgencyArrival(res);
     applySectionAccess();
     applyFolds(res.mode);
     arrangeWorkshop(res);
@@ -1682,9 +1688,9 @@ function hideCompleteError() {
 
   function stageOrderIds(res) {
     const stage = seasonStage(res);
-    return stage === 'before' ? ['bySiteBlock', 'packingTablesBlock', 'transportBlock']
-         : stage === 'day' ? ['packingTablesBlock', 'transportBlock', 'bySiteBlock']
-         : ['transportBlock', 'packingTablesBlock', 'bySiteBlock'];
+    return stage === 'before' ? ['bySiteBlock', 'packingTablesBlock', 'agencyBlock', 'transportBlock']
+         : stage === 'day' ? ['packingTablesBlock', 'agencyBlock', 'transportBlock', 'bySiteBlock']
+         : ['transportBlock', 'agencyBlock', 'packingTablesBlock', 'bySiteBlock'];
   }
 
   let layoutReady = false; // true once the dashboard has been laid out at least once
@@ -1907,11 +1913,19 @@ function hideCompleteError() {
     const deliveredN = (lastSummary && lastSummary.transport) ? lastSummary.transport.delivered : 0;
     // Arrived at Packing Day = scanned at any Packing Day spot (Check-in, Fairy Godmother,
     // Packing, a table or a truck - packingCounts) or already delivered from there
+    // Count-only agencies (a few stragglers at most) are left out of this bar.
     const pc = (lastSummary && lastSummary.packingCounts) || {};
-    const arrivedN = Object.keys(pc).reduce((t, k) => t + pc[k], 0) + deliveredN;
-    html += '<div class="ov-line" title="' + arrivedN + ' of ' + total + ' scanned at Packing Day (or delivered)"><span class="ov-lbl ov-lbl-2">Arrived at<br>Packing Day</span>'
-      + '<div class="pg-bar ov-bar"><div class="pg-arrived" style="width:' + w(arrivedN) + '"></div></div>'
-      + '<span class="ov-pct ov-pct-arr">' + pct(arrivedN, total) + '%</span></div>';
+    const aaAll = lastSummary && lastSummary.agencyArrival;
+    let arrivedN = Object.keys(pc).reduce((t, k) => t + pc[k], 0) + deliveredN, arrivedOf = total;
+    if (aaAll) {
+      const keep = Object.keys(aaAll).filter(a => !isCountOnly(a));
+      arrivedN = keep.reduce((t, a) => t + aaAll[a].arrived, 0);
+      arrivedOf = keep.reduce((t, a) => t + aaAll[a].total, 0);
+    }
+    const wa = n => (arrivedOf ? Math.min(100, n / arrivedOf * 100) : 0).toFixed(2) + '%';
+    html += '<div class="ov-line" title="' + arrivedN + ' of ' + arrivedOf + ' expected gifts scanned at Packing Day (or delivered)' + (aaAll ? ', not counting ' + countOnlyList().join('/') : '') + '"><span class="ov-lbl ov-lbl-2">Arrived at<br>Packing Day</span>'
+      + '<div class="pg-bar ov-bar"><div class="pg-arrived" style="width:' + wa(arrivedN) + '"></div></div>'
+      + '<span class="ov-pct ov-pct-arr">' + pct(arrivedN, arrivedOf) + '%</span></div>';
     // The Delivered bar only for people with Transportation access (admins always)
     const showDelivered = canSeeSection('transportBlock');
     if (showDelivered) html += '<div class="ov-line" title="' + deliveredN + ' of ' + total + ' delivered to their agency"><span class="ov-lbl">Delivered</span>'
@@ -2363,6 +2377,12 @@ function hideCompleteError() {
     if (openAgency && !t.byAgency[openAgency]) openAgency = null;
     names.forEach(a => {
       const c = t.byAgency[a];
+      if (isCountOnly(a)) {   // ships elsewhere: just count any stragglers delivered by car
+        html += '<div class="tbl-row" style="cursor:default;"><span>' + escHtml(a) + '</span>'
+          + '<span style="font-size:11px;color:var(--dk-grey);">stragglers only · no total</span>'
+          + '<span class="cnt">' + c.delivered + '<span class="of"> delivered</span></span><span class="tp"></span></div>';
+        return;
+      }
       const width = c.total ? Math.min(100, (c.delivered / c.total) * 100) : (c.delivered ? 100 : 0);
       html += '<div class="tbl-row' + (openAgency === a ? ' open' : '') + '" data-agency="' + escHtml(a) + '" onclick="toggleAgencyOpen(this.dataset.agency)">'
         + '<span>' + escHtml(a) + '</span><div class="pg-bar sm" style="background:#eee;"><div class="pg-delivered" style="width:' + width.toFixed(1) + '%"></div></div>'
@@ -2397,7 +2417,7 @@ function hideCompleteError() {
       if (openTruck === k) html += truckOpenHtml(k, b);
     });
     if (t.noTruck) html += '<div style="font-size:11px;color:var(--dk-grey);text-align:center;">' + t.noTruck
-      + ' wish' + (t.noTruck === 1 ? '' : 'es') + ' with no truck (blank Packing Table, or a table not on the Trucks 2026 tab)</div>';
+      + ' gift' + (t.noTruck === 1 ? '' : 's') + ' not going on a truck (car pickup, or a table that isn\'t on the Trucks 2026 tab)</div>';
     return html;
   }
   function truckOpenHtml(k, b) {
@@ -2423,6 +2443,65 @@ function hideCompleteError() {
   function toggleTruckOpen(k) {
     openTruck = (openTruck === k) ? null : k;
     if (lastSummary) renderTransport(lastSummary);
+    if (document.body.classList.contains('bigscreen')) arrangeWorkshop(lastSummary);
+  }
+
+  // ---- By Agency: expected gifts and how many have arrived at Packing Day ----
+  // Arrived = scanned at any Packing Day spot or truck, or already delivered.
+  // Tap an agency for the gifts that haven't arrived, grouped by where they are now.
+  let openArrAgency = null;
+  // Agencies that only send some of their gifts to Packing Day: just count what
+  // arrives (no total, bar or %), and leave them out of the "X of Y" line.
+  const ARRIVAL_COUNT_ONLY = ['JRI', 'PCC', 'CSR', 'LCA', 'ACC']; // the script's CONFIG.COUNT_ONLY_AGENCIES wins when sent
+  function countOnlyList() { return (lastSummary && lastSummary.countOnlyAgencies) || ARRIVAL_COUNT_ONLY; }
+  function isCountOnly(a) { return countOnlyList().indexOf(a) !== -1; }
+  function renderAgencyArrival(res) {
+    const body = document.getElementById('agencyBody');
+    const aa = res.agencyArrival;
+    if (!aa) { body.innerHTML = '<div style="color:var(--dk-grey);font-size:12px;">Update the script (Code.gs) to see this section.</div>'; return; }
+    const names = Object.keys(aa).sort(naturalCompare);
+    if (!names.length) { body.innerHTML = '<div style="color:var(--dk-grey);">No wishes in this view.</div>'; return; }
+    const countOnly = isCountOnly;
+    const full = names.filter(a => !countOnly(a)), partial = names.filter(countOnly);
+    const tot = full.reduce((t, a) => t + aa[a].total, 0), arr = full.reduce((t, a) => t + aa[a].arrived, 0);
+    const extra = partial.reduce((t, a) => t + aa[a].arrived, 0);
+    let html = '<div style="text-align:center;font-weight:800;color:var(--elf-dkpurple);margin-bottom:6px;">' + arr + ' of ' + tot + ' gifts arrived (' + pct(arr, tot) + '%)'
+      + (partial.length ? '<div style="font-size:12px;font-weight:600;color:var(--dk-grey);">+ ' + extra + ' from ' + partial.join(', ') + ' (count only)</div>' : '') + '</div>'
+      + '<div class="pg-legend" style="margin:0 0 4px;"><span><i class="pg-arrived"></i>Arrived at Packing Day</span><span><i class="pg-notyet"></i>Not yet</span></div>';
+    names.forEach(a => {
+      const c = aa[a], w = c.total ? (c.arrived / c.total * 100).toFixed(1) : 0;
+      if (countOnly(a)) {   // count only: no bar, total, % or "not arrived" list
+        html += '<div class="tbl-row" style="cursor:default;"><span>' + escHtml(a) + '</span>'
+          + '<span style="font-size:11px;color:var(--dk-grey);">some gifts only · no total</span>'
+          + '<span class="cnt">' + c.arrived + '<span class="of"> arrived</span></span><span class="tp"></span></div>';
+        return;
+      }
+      html += '<div class="tbl-row' + (openArrAgency === a ? ' open' : '') + '" data-agency="' + escHtml(a) + '" onclick="toggleArrAgency(this.dataset.agency)">'
+        + '<span>' + escHtml(a) + '</span>'
+        + '<div class="pg-bar sm"><div class="pg-arrived" style="width:' + (c.arrived ? 'max(4px, ' + w + '%)' : '0%') + '"></div></div>'
+        + '<span class="cnt">' + c.arrived + '<span class="of"> / ' + c.total + '</span></span>'
+        + '<span class="tp" style="color:#c2410c;">' + pct(c.arrived, c.total) + '%</span></div>';
+      if (openArrAgency === a) {
+        html += '<div class="site-open">';
+        if (!c.w.length) html += '<div style="border:none;">🎉 Every ' + escHtml(a) + ' gift has arrived!</div>';
+        else {
+          html += '<div class="ld-sub">Not arrived yet (' + c.w.length + ')</div>';
+          const byLoc = {};
+          c.w.forEach(it => { (byLoc[it.l || 'No location'] = byLoc[it.l || 'No location'] || []).push(it.c); });
+          Object.keys(byLoc).sort((x, y) => byLoc[y].length - byLoc[x].length || naturalCompare(x, y)).forEach(l => {
+            html += '<div style="line-height:1.5;"><b>' + escHtml(l) + ' (' + byLoc[l].length + '):</b> '
+              + byLoc[l].sort(naturalCompare).map(escHtml).join(', ') + '</div>';
+          });
+        }
+        html += '</div>';
+      }
+    });
+    html += '<div style="font-size:11px;color:var(--dk-grey);text-align:center;margin-top:4px;">Arrived / expected · tap an agency to see what hasn\'t arrived and where it is</div>';
+    body.innerHTML = html;
+  }
+  function toggleArrAgency(a) {
+    openArrAgency = (openArrAgency === a) ? null : a;
+    if (lastSummary) renderAgencyArrival(lastSummary);
     if (document.body.classList.contains('bigscreen')) arrangeWorkshop(lastSummary);
   }
 
@@ -2479,7 +2558,7 @@ function hideCompleteError() {
   // Tap a box title to fold it. Each mode starts with what isn't useful yet
   // folded: Pre-Packing folds Packing Day Tables and Transportation; Packing Day
   // folds By Site Host. Your own taps are remembered per mode on this device.
-  const DEFAULT_FOLDED = { prepacking: ['tables', 'transport'], packingday: ['sites'] };
+  const DEFAULT_FOLDED = { prepacking: ['tables', 'transport', 'agencies'], packingday: ['sites'] };
   function foldMode() { return (lastSummary && lastSummary.mode) || (SERVER_CONFIG && SERVER_CONFIG.mode) || 'prepacking'; }
   function isFolded(key, mode) {
     let saved = null;
