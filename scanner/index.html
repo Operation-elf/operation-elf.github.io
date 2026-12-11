@@ -262,26 +262,28 @@
   body.bigscreen #workshopGrid { display: grid; grid-template-columns: repeat(var(--ws-cols, 2), minmax(0, 1fr)); column-gap: 16px; align-items: start; }
   body.bigscreen #countdownBlock { grid-column: 1 / -1; }
   .bs-zoom { display: none; }
-  /* Packing Day Projection (admin switch): Big Screen showing only Packing Day Tables
-     and By Agency, side by side and always open, with the page controls hidden. */
+  /* Packing Day Projection (admin switch): Big Screen showing the countdown card,
+     Overall Progress, Packing Day Tables and By Agency (always open), page controls hidden. */
   body.projection #viewBlock, body.projection #filterRow, body.projection #refreshBtn,
   body.projection #rebuildLink, body.projection #dataAsOf, body.projection #importNote,
   body.projection #demoBanner, body.projection #adminPreviewBanner, body.projection #status,
   body.projection #adminPreviewRow, body.projection #footerLink,
-  body.projection #countdownBlock, body.projection #overallBlock, body.projection #statTiles,
+  body.projection #statTiles,
   body.projection #bucketListBlock, body.projection #transportBlock, body.projection #bySiteBlock,
   body.projection #bySiteMore, body.projection #findGiftBlock { display: none !important; }
   body.projection #packingTablesBlock .block-body, body.projection #agencyBlock .block-body { display: block !important; }
   body.projection #packingTablesBlock .block-header.foldable::after, body.projection #agencyBlock .block-header.foldable::after { content: ''; }
   body.projection .ws-toolbar { justify-content: flex-end; }
-  body.projection #workshopGrid .block-header { font-size: 24px; padding: 10px 16px; }
-  body.projection .tbl-row { font-size: 26px; grid-template-columns: 220px minmax(0, 1fr) auto 90px; padding: 8px 4px; }
-  body.projection .tbl-row .cnt { font-size: 28px; }
-  body.projection .tbl-row .of { font-size: 18px; }
-  body.projection .tbl-row .tp { font-size: 30px; }
-  body.projection .pg-bar.sm { height: 22px; border-radius: 11px; }
-  body.projection .pg-legend { font-size: 16px; }
-  body.projection #agencyBody > div:first-child { font-size: 26px; }
+  /* compact rows so a long agency list fits without scrolling */
+  body.projection #workshopGrid .block-header { font-size: 22px; padding: 6px 14px; }
+  body.projection #workshopGrid .block-body { padding-top: 6px; padding-bottom: 6px; }
+  body.projection .tbl-row { font-size: 22px; line-height: 1.1; grid-template-columns: 200px minmax(0, 1fr) auto 80px; padding: 2px 4px; margin: 0; min-height: 0; gap: 10px; }
+  body.projection .tbl-row .cnt { font-size: 24px; }
+  body.projection .tbl-row .of { font-size: 15px; }
+  body.projection .tbl-row .tp { font-size: 24px; }
+  body.projection .pg-bar.sm { height: 16px; border-radius: 8px; }
+  body.projection .pg-legend { font-size: 14px; margin: 0 0 2px !important; }
+  body.projection #agencyBody > div:first-child { font-size: 22px; margin-bottom: 2px !important; }
   body.projection .ws-toolbar #bigScreenBtn, body.projection .ws-toolbar #projectionBtn { flex: 0 0 auto; width: auto; padding: 6px 14px; }
   body.bigscreen .bs-zoom { display: inline-flex; gap: 4px; }
   body.bigscreen .bs-zoom button { width: auto; padding: 6px 12px; flex: 0 0 auto; }
@@ -487,7 +489,7 @@
       <div class="ws-toolbar">
         <button class="btn-blue" id="refreshBtn" onclick="refreshFromWebsite()">🔄 Refresh</button>
         <button class="btn-gray" id="bigScreenBtn" onclick="toggleBigScreen()">🖥️ Big Screen</button>
-        <!-- Admins only: Big Screen with just Packing Day Tables and By Agency, for the projector -->
+        <!-- Admins only: Big Screen with the countdown, Overall Progress, Packing Day Tables and By Agency, for the projector -->
         <button class="btn-gray" id="projectionBtn" onclick="toggleProjection()" style="display:none;">📽️ Packing Day Projection</button>
         <!-- Big Screen only: make everything smaller or bigger -->
         <span id="bsZoom" class="bs-zoom">
