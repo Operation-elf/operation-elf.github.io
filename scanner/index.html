@@ -274,16 +274,16 @@
   body.projection #packingTablesBlock .block-body, body.projection #agencyBlock .block-body { display: block !important; }
   body.projection #packingTablesBlock .block-header.foldable::after, body.projection #agencyBlock .block-header.foldable::after { content: ''; }
   body.projection .ws-toolbar { justify-content: flex-end; }
-  /* compact rows so a long agency list fits without scrolling */
-  body.projection #workshopGrid .block-header { font-size: 22px; padding: 6px 14px; }
-  body.projection #workshopGrid .block-body { padding-top: 6px; padding-bottom: 6px; }
-  body.projection .tbl-row { font-size: 22px; line-height: 1.1; grid-template-columns: 200px minmax(0, 1fr) auto 80px; padding: 2px 4px; margin: 0; min-height: 0; gap: 10px; }
-  body.projection .tbl-row .cnt { font-size: 24px; }
-  body.projection .tbl-row .of { font-size: 15px; }
-  body.projection .tbl-row .tp { font-size: 24px; }
-  body.projection .pg-bar.sm { height: 16px; border-radius: 8px; }
-  body.projection .pg-legend { font-size: 14px; margin: 0 0 2px !important; }
-  body.projection #agencyBody > div:first-child { font-size: 22px; margin-bottom: 2px !important; }
+  /* rows spaced between roomy and compact, so the agency list stays short */
+  body.projection #workshopGrid .block-header { font-size: 23px; padding: 8px 15px; }
+  body.projection #workshopGrid .block-body { padding-top: 8px; padding-bottom: 8px; }
+  body.projection .tbl-row { font-size: 24px; line-height: 1.15; grid-template-columns: 210px minmax(0, 1fr) auto 85px; padding: 5px 4px; margin: 0; min-height: 0; gap: 10px; }
+  body.projection .tbl-row .cnt { font-size: 26px; }
+  body.projection .tbl-row .of { font-size: 16px; }
+  body.projection .tbl-row .tp { font-size: 27px; }
+  body.projection .pg-bar.sm { height: 19px; border-radius: 10px; }
+  body.projection .pg-legend { font-size: 15px; margin: 0 0 4px !important; }
+  body.projection #agencyBody > div:first-child { font-size: 24px; margin-bottom: 4px !important; }
   body.projection .ws-toolbar #bigScreenBtn, body.projection .ws-toolbar #projectionBtn { flex: 0 0 auto; width: auto; padding: 6px 14px; }
   body.bigscreen .bs-zoom { display: inline-flex; gap: 4px; }
   body.bigscreen .bs-zoom button { width: auto; padding: 6px 12px; flex: 0 0 auto; }
@@ -1952,8 +1952,9 @@ function hideCompleteError() {
     html += '<div class="ov-line" title="' + arrivedN + ' of ' + arrivedOf + ' expected gifts scanned at Packing Day (or delivered)' + (aaAll ? ', not counting ' + countOnlyList().join('/') : '') + '"><span class="ov-lbl ov-lbl-2">Arrived at<br>Packing Day</span>'
       + '<div class="pg-bar ov-bar"><div class="pg-arrived" style="width:' + wa(arrivedN) + '"></div></div>'
       + '<span class="ov-pct ov-pct-arr">' + pct(arrivedN, arrivedOf) + '%</span></div>';
-    // The Delivered bar only for people with Transportation access (admins always)
-    const showDelivered = canSeeSection('transportBlock');
+    // The Delivered bar only for people ticked for Transportation Elf on the Team tab
+    // (admins too - an admin without that tick doesn't see it, e.g. on the Packing Day screen)
+    const showDelivered = ((SERVER_CONFIG && SERVER_CONFIG.views) || []).indexOf('transport') !== -1;
     if (showDelivered) html += '<div class="ov-line" title="' + deliveredN + ' of ' + total + ' delivered to their agency"><span class="ov-lbl">Delivered</span>'
       + '<div class="pg-bar ov-bar"><div class="pg-delivered" style="width:' + w(deliveredN) + '"></div></div>'
       + '<span class="ov-pct ov-pct-del">' + pct(deliveredN, total) + '%</span></div>';
@@ -2236,27 +2237,59 @@ function hideCompleteError() {
     document.getElementById('packingTablesBody').innerHTML = html;
   }
 
+  // Tap a Packing Day row: the gifts there now, one line per agency (like By Agency).
+  // A colored table also lists its gifts that aren't at the table yet, grouped by
+  // where they are now (another station, or still at their site). Gifts already on
+  // a truck or delivered have been through the table, so they aren't listed.
   function stationListHtml(station) {
     const items = (lastSummary.stationItems && lastSummary.stationItems[station]) || [];
-    if (!items.length) return '<div class="site-open"><div style="border:none;">No gifts here right now.</div></div>';
-    // At a colored table, any gift whose Packing Table is a different color is flagged in red
     const stationColor = LOCATION_TABLE_MAP[station] || null;
+    const cap = t => t ? t.charAt(0).toUpperCase() + t.slice(1) : '';
     let html = '<div class="site-open">';
-    items.slice().sort((a, b) => naturalCompare(a.c, b.c)).forEach(it => {
-      const wrong = !!(stationColor && it.t && it.t !== stationColor);
-      const tName = it.t ? it.t.charAt(0).toUpperCase() + it.t.slice(1) : '';
-      html += '<div><b>' + escHtml(it.c) + '</b>'
-        + (it.s && it.s !== 'complete' ? '<span class="bdg bdg-' + it.s + '">' + BUCKET_LABELS[it.s] + '</span>' : '')
-        + (wrong ? '<span class="bdg" style="background:#fee2e2;color:#991b1b;">⚠️ belongs at ' + escHtml(tName) + '</span>'
-                 : (it.t ? '<span class="bdg" style="background:#f3f4f6;color:var(--dk-grey);">' + escHtml(tName) + '</span>' : ''))
-        + (it.m ? '<span style="color:var(--incomplete);">Missing: ' + escHtml(it.m) + '</span>' : '') + '</div>';
+    html += '<div class="ld-sub">Here now (' + items.length + ')</div>';
+    if (!items.length) html += '<div style="border:none;">No gifts here right now.</div>';
+    const byAg = {};
+    items.forEach(it => { const a = String(it.c).split('-')[0].toUpperCase(); (byAg[a] = byAg[a] || []).push(it); });
+    Object.keys(byAg).sort(naturalCompare).forEach(a => {
+      const list = byAg[a].sort((x, y) => naturalCompare(x.c, y.c)).map(it => {
+        const wrong = !!(stationColor && it.t && it.t !== stationColor);
+        return wrong ? '<span style="color:#991b1b;font-weight:700;">' + escHtml(it.c) + ' (⚠️ belongs at ' + escHtml(cap(it.t)) + ')</span>'
+             : escHtml(it.c) + (it.s === 'partial' ? '<span style="color:var(--elf-ltpurple);font-weight:700;"> (partial)</span>' : '');
+      }).join(', ');
+      html += '<div style="line-height:1.5;"><b>' + escHtml(a) + ' (' + byAg[a].length + '):</b> ' + list + '</div>';
     });
+    if (stationColor) {
+      // Gifts for this table waiting elsewhere: at another Packing Day station, or not arrived yet
+      const waiting = {};
+      Object.keys(lastSummary.stationItems || {}).forEach(st => {
+        if (st === station || isTruck(st)) return;
+        lastSummary.stationItems[st].forEach(it => { if (it.t === stationColor) (waiting[shortLocationLabel(st)] = waiting[shortLocationLabel(st)] || []).push(it.c); });
+      });
+      const aa = lastSummary.agencyArrival || {};
+      let hasTableInfo = true;
+      Object.keys(aa).forEach(a => {
+        if (isCountOnly(a)) return;                     // stragglers only: not expected
+        aa[a].w.forEach(it => {
+          if (it.t === undefined) { hasTableInfo = false; return; }
+          if (it.t === stationColor) (waiting[it.l || 'No location'] = waiting[it.l || 'No location'] || []).push(it.c);
+        });
+      });
+      const nWait = Object.keys(waiting).reduce((t, k) => t + waiting[k].length, 0);
+      html += '<div class="ld-sub">Not at this table yet (' + nWait + ')</div>';
+      if (!hasTableInfo) html += '<div style="border:none;color:var(--dk-grey);">Update the script (Code.gs) to see gifts that haven\'t arrived.</div>';
+      if (!nWait) html += '<div style="border:none;">🎉 Every gift for this table is here or already on its way!</div>';
+      Object.keys(waiting).sort((x, y) => waiting[y].length - waiting[x].length || naturalCompare(x, y)).forEach(l => {
+        html += '<div style="line-height:1.5;"><b>' + escHtml(l) + ' (' + waiting[l].length + '):</b> '
+          + waiting[l].sort(naturalCompare).map(escHtml).join(', ') + '</div>';
+      });
+    }
     return html + '</div>';
   }
 
-  function toggleStationOpen(station) {
+    function toggleStationOpen(station) {
     openStation = (openStation === station) ? null : station;
     if (lastSummary) renderPackingTables(lastSummary);
+    if (document.body.classList.contains('bigscreen')) arrangeWorkshop(lastSummary);
   }
 
   // ---- Find a gift ----
